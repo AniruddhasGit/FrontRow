@@ -1,8 +1,10 @@
 """CR-006: the demo schedule tops itself up on the listing read (app/domain/schedule.py), with no timer.
 
-Two films, one hall, one showtime a day for a week. A listing read 3 days before the schedule ends, with a 21-day
-horizon, copies the week forward (twice) with the films swapped, keeps each show's slot, price and changeover,
-writes every copy's seat set, pushes the films' display windows, and a second read the same hour adds nothing.
+Two films (100 and 130 minutes), one hall, one showtime a day for a week. A listing read 3 days before the schedule
+ends, with a 21-day horizon, fills every following day up to the horizon as CR-015 says (owner 2026-11-30): shows from
+9:00 am, back to back with the hall's changeover (45 minutes in the first three halls, an hour in the others), the last
+film ending by 1:00 am; each show's price and seat set, the films' display windows, and a second read the same hour
+adds nothing.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from tests.brw.kit import (SetClock, api, book_seat, flush_redis, make_category, make_cinema, make_movie, make_screen, make_seat,
-                           make_showtime, one, reset_catalogue)
+                           make_showtime, one, owner_sql, reset_catalogue)
 
 pytestmark = pytest.mark.anyio
 
@@ -34,26 +36,46 @@ def world(migrated_db):
     return {"db": db, "a": a, "b": b, "hall": hall}
 
 
-async def test_the_listing_read_copies_the_last_week_forward_rotated_and_only_once(world):
+async def test_each_day_runs_from_9_am_back_to_back_and_the_last_film_ends_by_1_am(world):
     db = world["db"]
     clock = SetClock()
     clock.set("2026-08-18T12:00:00+05:30")
     async with api(db, clock, DEMO_SHOWTIMES_AHEAD_DAYS="21") as c:
         assert (await c.get("/api/movies")).status_code == 200
-        total = one(db, "SELECT count(*) FROM showtime")
-        assert total == 21  # the week, copied twice: the schedule now reaches 4 Sep, past 18 Aug + 21 - 7
-        # the first copy of 15 Aug: film b, same slot and price, b's runtime plus the same 15-minute changeover
-        st = one(db, "SELECT movie_id || ',' || base_price_paise || ',' || extract(epoch FROM ends_at - starts_at)::int "
-                     "FROM showtime WHERE starts_at = '2026-08-22T18:00:00+05:30'")
-        assert st == f"{world['b']},1299,{(130 + 15) * 60}"
-        # the second copy rotates back to film a
-        assert one(db, "SELECT movie_id FROM showtime WHERE starts_at = '2026-08-29T18:00:00+05:30'") == world["a"]
-        assert one(db, "SELECT count(*) FROM showtime_seat") == 21 * 2  # every copy has its seat set
-        assert one(db, "SELECT count(*) FROM showtime WHERE seat_count_at_creation <> 2") == 0
+        # 22 Aug, the first new day: the hall's last film was a, so b opens; a 45-minute changeover (the first halls)
+        day = [(r[0], r[1], r[2]) for r in owner_sql(db,
+               "SELECT movie_id, to_char(starts_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI'), "
+               "to_char(ends_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') FROM showtime "
+               "WHERE starts_at >= '2026-08-22T00:00:00+05:30' AND starts_at < '2026-08-23T00:00:00+05:30' ORDER BY starts_at")]
+        a, b = world["a"], world["b"]
+        assert day == [(b, "09:00", "11:55"), (a, "11:55", "14:20"), (b, "14:20", "17:15"), (a, "17:15", "19:40"),
+                       (b, "19:40", "22:35"), (a, "22:35", "01:00")]  # b at 01:00 would end at 03:10: the day is over
+        # 22 Aug .. 8 Sep (18 days of 6), after the 7 seeded shows; each with its price and seat set
+        assert one(db, "SELECT count(*) FROM showtime") == 7 + 18 * 6
+        assert one(db, "SELECT count(*) FROM showtime WHERE base_price_paise <> 1299 OR seat_count_at_creation <> 2") == 0
+        assert one(db, "SELECT count(*) FROM showtime_seat") == (7 + 18 * 6) * 2
+        # never two shows at once in the hall, and no film runs past 1:00 am
+        assert one(db, "SELECT count(*) FROM showtime x JOIN showtime y ON y.screen_id = x.screen_id AND y.id <> x.id "
+                       "AND y.starts_at >= x.starts_at AND y.starts_at < x.ends_at") == 0
+        assert one(db, "SELECT count(*) FROM showtime s JOIN movie m ON m.id = s.movie_id WHERE s.starts_at > '2026-08-22' "
+                       "AND s.starts_at + make_interval(mins => m.runtime_minutes) > "
+                       "date_trunc('day', s.starts_at AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' + interval '25 hours'") == 0
         # each film stays visible through the day after its last new showtime
-        assert one(db, "SELECT display_until > '2026-09-04T18:00:00+05:30' FROM movie WHERE id = %s", (world["a"],))
+        assert one(db, "SELECT display_until > '2026-09-08T22:00:00+05:30' FROM movie WHERE id = %s", (a,))
         assert (await c.get("/api/movies")).status_code == 200  # the same hour: the Redis key stops a second check
-    assert one(db, "SELECT count(*) FROM showtime") == 21
+    assert one(db, "SELECT count(*) FROM showtime") == 7 + 18 * 6
+
+
+def test_an_hour_changeover_in_the_other_halls_and_starts_rounded_up_to_5_minutes():
+    from datetime import date
+    from zoneinfo import ZoneInfo
+    from app.domain.schedule import day_plan
+    zone = ZoneInfo("Asia/Kolkata")
+    plan = day_plan(date(2026, 8, 22), zone, 3, 0, lambda after, starts: 1, {1: 98})  # the fourth hall; a 98-minute film
+    starts = [s.astimezone(zone).strftime("%H:%M") for _, s, _ in plan]
+    assert starts[:3] == ["09:00", "11:40", "14:20"]  # 10:38 + 60 = 11:38, listed at 11:40
+    assert plan[0][2].astimezone(zone).strftime("%H:%M") == "11:38"  # ends = the film's end + the hour
+    assert starts[-1] == "22:20" and len(plan) == 6  # 22:20 + 98 = 23:58; the next would start at 01:00
 
 
 async def test_off_by_default(world):
@@ -64,18 +86,20 @@ async def test_off_by_default(world):
     assert one(world["db"], "SELECT count(*) FROM showtime") == 7
 
 
-async def test_a_lapsed_schedule_restarts_in_the_current_week_not_the_past(world):
-    """The schedule ended 21 Aug; nobody visited until 10 Sep. The copies jump to the current week."""
+async def test_a_lapsed_schedule_restarts_today_not_in_the_past(world):
+    """The schedule ended 21 Aug; nobody visited until 10 Sep at noon. The new days start today, after now."""
     db = world["db"]
     clock = SetClock()
     clock.set("2026-09-10T12:00:00+05:30")
     async with api(db, clock, DEMO_SHOWTIMES_AHEAD_DAYS="14") as c:
         assert (await c.get("/api/movies")).status_code == 200
-        # nothing was written into the gap between the old schedule and now
+        # nothing was written into the gap between the old schedule and today
         assert one(db, "SELECT count(*) FROM showtime WHERE starts_at > '2026-08-22T00:00:00+05:30' "
-                       "AND starts_at < '2026-09-05T00:00:00+05:30'") == 0
-        # today has a show, and the listing shows films again
-        assert one(db, "SELECT count(*) FROM showtime WHERE starts_at::date = '2026-09-10'") == 1
+                       "AND starts_at < '2026-09-10T00:00:00+05:30'") == 0
+        # today's 9:00 and 11:55 shows had already started: the four after noon remain
+        assert one(db, "SELECT count(*) FROM showtime WHERE starts_at >= '2026-09-10T00:00:00+05:30' "
+                       "AND starts_at < '2026-09-11T00:00:00+05:30'") == 4
+        assert one(db, "SELECT min(starts_at) > '2026-09-10T12:00:00+05:30' FROM showtime WHERE starts_at > '2026-09-01'")
         assert (await c.get("/api/movies")).json()["count"] >= 1
 
 

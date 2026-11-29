@@ -7,8 +7,8 @@ Idempotent: a film is found by title and updated, never duplicated. What it does
   2. upserts the films, published, with posters that ship with the website (/art/films/<slug>.webp; the poster
      route redirects there, and the 3D screen loads <slug>-still.webp beside it);
   3. renames the two formats (2D, IMAX), withdraws the DEMO vocabulary, unpublishes the four DEMO MOVIE placeholders (kept, so every past booking still names its film);
-  4. re-assigns every FUTURE showtime that nobody has booked across the films in turn (each plays daily), with
-     ends_at = starts_at + the new runtime + 15 minutes; from then on the schedule top-up keeps rotating them.
+  4. (CR-015) no longer touches showtimes: a day is a back-to-back chain fitted to each film's runtime, so swapping a
+     film would overlap the next show. Run scripts/demo_hours.py after this to rebuild the future days with the films.
 No audit row: there is no actor, as with the seed. The owner's AI-generated art; names and faces are invented.
 CR-008 T12: every film also gets a release date, a cast and a crew (DETAILS below: invented people for invented films,
 not facts about any real film). Three are released in the future (SOON: days from the run), so the landing has a
@@ -84,7 +84,6 @@ FILMS = [
      "machines find her."),
 ]
 LANGUAGE = "English"
-CHANGEOVER = timedelta(minutes=15)
 ZONE = ZoneInfo("Asia/Kolkata")  # the demo cinema's zone: a release date is a day on its calendar
 
 # CR-008 T12: title -> (cast "Name: character" lines, crew "Name: job" lines). Every name is invented.
@@ -146,7 +145,7 @@ def main() -> None:
     with psycopg.connect(url) as conn, conn.cursor() as cur:
         last = cur.execute("SELECT max(starts_at) FROM showtime").fetchone()[0] or now
         language = lookup(cur, "language", LANGUAGE)
-        ids, runtime, released = [], {}, {}
+        ids = []
         today = now.astimezone(ZONE).date()
         for k, (title, slug, minutes, cert, genres, synopsis) in enumerate(FILMS):
             cert_id = lookup(cur, "certification", cert)
@@ -167,12 +166,10 @@ def main() -> None:
                     "INSERT INTO movie (title, synopsis, runtime_minutes, certification_id, language_id, poster_object_key, "
                     "published_at, display_from, display_until, release_date, cast_members, crew_members, version) "
                     "VALUES (%s, %s, %s, %s, %s, %s, now(), %s, %s, %s, %s, %s, 1) RETURNING id", (title, *values)).fetchone()[0]
-            released[mid] = release
             for g in genres:
                 cur.execute("INSERT INTO movie_genre (movie_id, genre_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                             (mid, lookup(cur, "genre", g)))
             ids.append(mid)
-            runtime[mid] = minutes
         # the seed's placeholder vocabulary: real format names, and the unused DEMO labels withdrawn from the filters
         cur.execute("UPDATE format SET name = '2D' WHERE name = 'DEMO FORMAT 1'")
         cur.execute("UPDATE format SET name = 'IMAX' WHERE name = 'DEMO FORMAT 2'")
@@ -180,22 +177,7 @@ def main() -> None:
             cur.execute(f"UPDATE {table} SET is_active = false WHERE name ~ '^DEMO '")
         cur.execute("UPDATE movie SET published_at = NULL, version = version + 1 WHERE title ~ '^DEMO MOVIE [0-9]{2}$' "
                     "AND published_at IS NOT NULL")
-        future = cur.execute(
-            "SELECT s.id, s.screen_id, s.starts_at FROM showtime s WHERE s.starts_at > %s "
-            "AND NOT EXISTS (SELECT 1 FROM booking b WHERE b.showtime_id = s.id) ORDER BY s.starts_at, s.screen_id",
-            (now,)).fetchall()
-        # every day's shows (24: 4 slots x 6 halls) are dealt across the films in turn (20 films: most play daily);
-        # a film coming soon is skipped until its release day (CR-008 T10)
-        turn = 0
-        for sid, screen, starts in future:
-            day = starts.astimezone(ZONE).date()
-            while released[ids[turn % len(ids)]] > day:
-                turn += 1
-            film = ids[turn % len(ids)]
-            turn += 1
-            cur.execute("UPDATE showtime SET movie_id = %s, ends_at = %s, version = version + 1 WHERE id = %s",
-                        (film, starts + timedelta(minutes=runtime[film]) + CHANGEOVER, sid))
-        print(f"demo films: {len(ids)} published, {len(future)} future showtimes rotated across them")
+        print(f"demo films: {len(ids)} published; now run scripts/demo_hours.py to rebuild the future days with them")
 
 
 if __name__ == "__main__":
