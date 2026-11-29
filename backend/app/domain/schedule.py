@@ -74,31 +74,60 @@ def changeover(rank: int) -> timedelta:
     return timedelta(minutes=45 if rank < 3 else 60)
 
 
+SLACK = STEP_MINUTES - 1  # the most a start is ever moved by rounding it up to 5 minutes
+
+
+def most_shows(pool: list[int], gap: int, minutes: int) -> int:
+    """How many shows a hall can surely fit in `minutes`: n films (the n shortest of the day's `pool`, ascending) with
+    n - 1 changeovers of `gap`, each start rounded up by at most SLACK."""
+    n = 0
+    while n < len(pool) and sum(pool[:n + 1]) + n * (gap + SLACK) <= minutes:
+        n += 1
+    return n
+
+
 def day_plans(day: date, zone: ZoneInfo, ranks: list[int], after: int, next_film: Callable[[int, datetime], int],
-              runtime: dict[int, int], films: int) -> tuple[list[list[tuple[int, datetime, datetime]]], int]:
+              runtime: dict[int, int], pool: list[int]) -> tuple[list[list[tuple[int, datetime, datetime]]], int]:
     """Every hall's shows for one local day, dealt from ONE rotation: whichever hall is free first takes the next film
     in turn, so the day's shows spread over all the films instead of each hall walking the same few. A show is
     (film, starts, ends), ends = the film's end plus the hall's changeover; the hall's next show starts there, rounded up
-    to 5 minutes. When the film in turn would end after 1:00 am, the next ones in turn are tried (a shorter one may
-    fit); when none fits, that hall's day is over. Returns the shows per hall (in `ranks` order) and the last film dealt."""
+    to 5 minutes. `pool` is the runtimes of the films that may play that day, ascending.
+
+    CR-015 (owner 2026-11-30: "schedule shows on all screens continuously ... maximize the profit"): each hall first
+    gets a target, the most shows it can fit (most_shows). A film in turn is taken only if the hall can still reach its
+    target after it with the shortest films; otherwise the next film in turn is tried. Past the target, any film that
+    ends by 1:00 am is a bonus show; when none fits, that hall's day is over. Returns the shows per hall (in `ranks`
+    order) and the last film dealt."""
     first = datetime.combine(day, OPEN, zone)
     close = first + DAY_LENGTH
+    gaps = [int(changeover(r).total_seconds() // 60) for r in ranks]
+    target = [most_shows(pool, g, int(DAY_LENGTH.total_seconds() // 60)) for g in gaps]
     free = [first] * len(ranks)
     shows: list[list[tuple[int, datetime, datetime]]] = [[] for _ in ranks]
     open_halls = set(range(len(ranks)))
+
+    def leaves_room(i: int, film_ends: datetime) -> bool:
+        m = max(0, target[i] - len(shows[i]) - 1)  # shows still owed after this one
+        return film_ends + timedelta(minutes=sum(pool[:m]) + m * (gaps[i] + SLACK)) <= close
+
     while open_halls:
         i = min(open_halls, key=lambda k: (free[k], k))
-        starts, film = free[i], after
-        for _ in range(films):
-            film = next_film(film, starts)
-            if starts + timedelta(minutes=runtime[film]) <= close:
+        starts, chosen = free[i], None
+        for check in (lambda end: leaves_room(i, end), lambda end: end <= close):  # the target first, then any fit
+            film = after
+            for _ in range(len(pool)):
+                film = next_film(film, starts)
+                if check(starts + timedelta(minutes=runtime[film])):
+                    chosen = film
+                    break
+            if chosen is not None:
                 break
-        else:
+        if chosen is None:
             open_halls.discard(i)
             continue
-        after = film
-        ends = starts + timedelta(minutes=runtime[film]) + changeover(ranks[i])
-        shows[i].append((film, starts, ends))
+        after = chosen
+        ends = starts + timedelta(minutes=runtime[chosen]) + changeover(ranks[i])
+        shows[i].append((chosen, starts, ends))
         free[i] = ends + timedelta(minutes=-ends.astimezone(zone).minute % STEP_MINUTES)
     return shows, after
 
@@ -142,7 +171,8 @@ async def top_up(conn: AsyncConnection, now: datetime, horizon_days: int) -> int
         # After a long quiet spell the schedule may have ended long ago: start today, never in the gap.
         day = max(last.astimezone(zone).date() + timedelta(days=1), now.astimezone(zone).date())
         while day <= horizon.astimezone(zone).date():
-            plans, after = day_plans(day, zone, [h["rank"] for h in halls], after, next_film, runtime, len(films))
+            pool = sorted(runtime[f] for f in films if released[f] is None or released[f] <= day)
+            plans, after = day_plans(day, zone, [h["rank"] for h in halls], after, next_film, runtime, pool)
             for h, plan in zip(halls, plans):
                 for n, (film, starts, ends) in enumerate(plan):
                     if starts <= now:
