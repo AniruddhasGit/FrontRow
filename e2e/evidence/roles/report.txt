@@ -1,0 +1,62 @@
+admin/desk sign-in: 200
+  /admin -> /admin | h1 "Administration" | 3395 ms | admin-desk-_admin.png
+  /admin/movies -> /admin/movies | h1 "Films" | 6963 ms | COPY ["Poster could not be loaded. Reload the page.","Poster could not be loaded. Reload the page.","Poster could not be loaded. Reload the page."] | admin-desk-_admin_movies.png
+  /admin/movies/new -> /admin/movies/new | h1 "New film" | 3023 ms | admin-desk-_admin_movies_new.png
+  /admin/showtimes -> /admin/showtimes | h1 "Showtimes" | 3044 ms | admin-desk-_admin_showtimes.png
+  /admin/halls -> /admin/halls | h1 "Halls" | 2969 ms | admin-desk-_admin_halls.png
+  /admin/seat-categories -> /admin/seat-categories | h1 "Seat categories and pricing" | 3383 ms | admin-desk-_admin_seat-categories.png
+  /admin/venue -> /admin/venue | h1 "Venue" | 2997 ms | admin-desk-_admin_venue.png
+  /admin/lookups -> /admin/lookups | h1 "Lists" | 3195 ms | admin-desk-_admin_lookups.png
+  /admin/managers -> /admin/managers | h1 "Manager accounts" | 3539 ms | admin-desk-_admin_managers.png
+  /admin/access -> /admin/access | h1 "Admin access" | 3508 ms | admin-desk-_admin_access.png
+  /dashboard -> /dashboard | h1 "Dashboard" | 3286 ms | admin-desk-_dashboard.png
+  /dashboard/audit -> /dashboard/audit | h1 "Change log" | 3312 ms | admin-desk-_dashboard_audit.png
+  numbers (admin):
+  2026-11-30: headline 2926 sold of 3840 (76.2%), $41770.26, 24 shows | rows sum 2926 sold, $41770.26, 24 shows
+      SCREEN 1 11:00 Neon Reverie: dashboard 55/90, seat map 55
+      SCREEN 3 12:45 Aria and the Star Whales: dashboard 99/150, seat map 99
+      SCREEN 4 14:30 The Marigold Reunion: dashboard 144/180, seat map 144
+      SCREEN 1 18:00 Outpost 77: dashboard 66/90, seat map 66
+      SCREEN 3 19:45 The First Chronicle: dashboard 128/150, seat map 128
+      SCREEN 4 21:30 Voidbound: dashboard 144/180, seat map 144
+  2026-11-29: headline 3345 sold of 3840 (87.1%), $47535.25, 24 shows | rows sum 3345 sold, $47535.25, 24 shows
+      SCREEN 1 11:00 Paws & Claws: The Great Alley Caper: dashboard 71/90, seat map 71
+      SCREEN 3 12:45 Echoes of the Desolate: dashboard 108/150, seat map 108
+      SCREEN 4 14:30 The Last Stage: dashboard 175/180, seat map 175
+      SCREEN 1 18:00 Echoes of the Steppe: dashboard 78/90, seat map 78
+      SCREEN 3 19:45 The Edge of the Map: dashboard 125/150, seat map 125
+      SCREEN 4 21:30 The Iron Garden: dashboard 156/180, seat map 156
+admin/phone sign-in: 200
+  /admin -> /admin | h1 "Administration" | 2505 ms | admin-phone-_admin.png
+  /admin/movies -> /admin/movies | h1 "Films" | 3671 ms | COPY ["Poster could not be loaded. Reload the page.","Poster could not be loaded. Reload the page.","Poster could not be loaded. Reload the page."] | admin-phone-_admin_movies.png
+manager/desk sign-in: 200
+  /dashboard -> /dashboard | h1 "Dashboard" | 2938 ms | manager-desk-_dashboard.png
+  /dashboard/audit -> /dashboard/audit | h1 "(no h1)" | 32746 ms | api 403 GET /api/reports/audit; console: Failed to load resource: the server responded with a status of 403 () | manager-desk-_dashboard_audit.png
+  /admin -> /admin | h1 "Administration" | 3389 ms | manager-desk-_admin.png
+  /bookings -> /bookings | h1 "My bookings" | 3044 ms | manager-desk-_bookings.png
+  numbers (manager):
+  2026-11-30: headline 625 sold of 800 (78.1%), $9027.34, 4 shows | rows sum 625 sold, $9027.34, 4 shows
+      SCREEN 5 12:45 Echoes of the Steppe: dashboard 136/200, seat map 136
+      SCREEN 5 16:15 Silent Sky: dashboard 158/200, seat map 158
+      SCREEN 5 19:45 Neon Reverie: dashboard 170/200, seat map 170
+      SCREEN 5 23:15 The Astral Grimoire: dashboard 161/200, seat map 161
+  2026-11-29: headline 685 sold of 800 (85.6%), $9856.46, 4 shows | rows sum 685 sold, $9856.46, 4 shows
+      SCREEN 5 12:45 Deep Sea Reckoning: dashboard 140/200, seat map 140
+      SCREEN 5 16:15 Aria and the Star Whales: dashboard 173/200, seat map 173
+      SCREEN 5 19:45 Paws & Claws: The Great Alley Caper: dashboard 199/200, seat map 199
+      SCREEN 5 23:15 The First Chronicle: dashboard 173/200, seat map 173
+manager/phone sign-in: 200
+  /dashboard -> /dashboard | h1 "Dashboard" | 2615 ms | manager-phone-_dashboard.png
+  /dashboard/audit -> /dashboard/audit | h1 "(no h1)" | 32498 ms | api 403 GET /api/reports/audit; console: Failed to load resource: the server responded with a status of 403 () | manager-phone-_dashboard_audit.png
+customer/desk sign-in: 200
+  / -> / | h1 "Top 10" | 9744 ms | customer-desk-_.png
+  /films -> /films | h1 "Now showing" | 4128 ms | customer-desk-_films.png
+  /bookings -> /bookings | h1 "My bookings" | 3027 ms | customer-desk-_bookings.png
+  /account/profile -> /account/profile | h1 "Profile & settings" | 3571 ms | customer-desk-_account_profile.png
+  /account/rewards -> /account/rewards | h1 "Rewards" | 3377 ms | customer-desk-_account_rewards.png
+  /account/wishlist -> /account/wishlist | h1 "Wishlist" | 3017 ms | customer-desk-_account_wishlist.png
+  /account/notifications -> /account/notifications | h1 "Notifications" | 3505 ms | customer-desk-_account_notifications.png
+  /help -> /help | h1 "Help & support" | 3162 ms | customer-desk-_help.png
+customer/phone sign-in: 200
+  / -> / | h1 "Top 10" | 8453 ms | customer-phone-_.png
+  /films -> /films | h1 "Now showing" | 3867 ms | customer-phone-_films.png

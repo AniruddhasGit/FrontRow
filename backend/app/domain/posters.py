@@ -205,6 +205,12 @@ class S3Posters:
             raise ApiError(503, "DEPENDENCY_UNAVAILABLE", STORAGE_DOWN) from exc
 
 
+def location(state, key: str) -> str:
+    """Where a poster's bytes are. CR-006: the demo films' posters ship with the website (/art/films/...); every other
+    key is a bucket object, presigned now. The public and the admin poster routes both ask here."""
+    return key if key.startswith("/art/") else store(state).presign(key)
+
+
 def store(state) -> S3Posters:
     """The process's poster store, on app.state (a test puts an in-memory double there)."""
     if getattr(state, "posters", None) is None:

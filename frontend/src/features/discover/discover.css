@@ -37,10 +37,25 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fr-ink-strong) 14%, transparent),
     0 8px 24px color-mix(in srgb, var(--fr-surface-base) 45%, transparent);
 }
-/* centred in the header where there is room for it; on narrow screens it sits in the row as before */
+/* centred in the header where there is room for it; on narrow screens it sits in the row as before. The admin's long
+   menu (ten links) ran under it (owner walk 2026-11-30): a menu of more than three links takes its own row below. */
 @media (min-width: 64rem) {
   .fr-header-inner {
     position: relative;
+  }
+  .fr-header-inner:has(.fr-nav > :nth-child(4)) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .fr-header-inner:has(.fr-nav > :nth-child(4)) .fr-nav {
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .fr-header-inner:has(.fr-nav > :nth-child(4)) .fr-search {
+    top: 0; /* level with the first row (Back, brand, account), not between the rows */
+  }
+  .fr-account-email {
+    white-space: nowrap;
   }
   .fr-search {
     position: absolute;
