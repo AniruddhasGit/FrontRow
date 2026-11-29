@@ -71,7 +71,7 @@ def test_an_hour_changeover_in_the_other_halls_and_starts_rounded_up_to_5_minute
     from zoneinfo import ZoneInfo
     from app.domain.schedule import day_plans
     zone = ZoneInfo("Asia/Kolkata")
-    (plan,), _ = day_plans(date(2026, 8, 22), zone, [3], 0, lambda after, starts: 1, {1: 98}, 1)  # the fourth hall
+    (plan,), _ = day_plans(date(2026, 8, 22), zone, [3], 0, lambda after, starts: 1, {1: 98}, [98])  # the fourth hall
     starts = [s.astimezone(zone).strftime("%H:%M") for _, s, _ in plan]
     assert starts[:3] == ["09:00", "11:40", "14:20"]  # 10:38 + 60 = 11:38, listed at 11:40
     assert plan[0][2].astimezone(zone).strftime("%H:%M") == "11:38"  # ends = the film's end + the hour
@@ -142,7 +142,7 @@ def test_the_halls_share_one_rotation_and_a_shorter_film_fills_the_last_gap():
     zone = ZoneInfo("Asia/Kolkata")
     order = [1, 2, 3, 4]
     turn = lambda after, starts: order[(order.index(after) + 1) % 4] if after in order else 1  # noqa: E731
-    plans, last = day_plans(date(2026, 8, 22), zone, [0, 4], 4, turn, {1: 150, 2: 150, 3: 150, 4: 90}, 4)
+    plans, last = day_plans(date(2026, 8, 22), zone, [0, 4], 4, turn, {1: 150, 2: 150, 3: 150, 4: 90}, [90, 150, 150, 150])
     assert [p[0][0] for p in plans] == [1, 2]  # hall 1 takes film 1 at 9:00, hall 2 film 2
     assert {f for p in plans for f, _, _ in p} == {1, 2, 3, 4}
     for plan in plans:
@@ -156,3 +156,29 @@ def test_the_halls_share_one_rotation_and_a_shorter_film_fills_the_last_gap():
         nxt = ends + timedelta(minutes=-ends.astimezone(zone).minute % 5)
         assert nxt + timedelta(minutes=90) > starts.astimezone(zone).replace(hour=9, minute=0) + timedelta(hours=16)
     assert last in order
+
+
+def test_every_hall_reaches_the_most_shows_it_can_fit_with_the_real_films():
+    """CR-015 (owner: "schedule shows on all screens continuously ... maximize the profit"). The 17 films on release on
+    1 Dec, in their rotation order: the first build gave Screens 4-6 five shows each (126-162 idle minutes a day). With
+    the target every hall gets six, the most that fit (seven do not even with the shortest films), and most films play."""
+    from datetime import date
+    from zoneinfo import ZoneInfo
+    from app.domain.schedule import day_plans, most_shows
+    zone = ZoneInfo("Asia/Kolkata")
+    order = [104, 124, 98, 109, 131, 121, 96, 129, 112, 141, 122, 114, 116, 92, 133, 118, 127]  # runtimes in id order
+    ids = list(range(1, len(order) + 1))
+    runtime = dict(zip(ids, order))
+    turn = lambda after, starts: ids[(ids.index(after) + 1) % len(ids)] if after in ids else ids[0]  # noqa: E731
+    pool = sorted(order)
+    assert [most_shows(pool, g, 960) for g in (45, 60)] == [6, 6]
+    for day in range(1, 8):  # a week, each day continuing the rotation
+        plans, last = day_plans(date(2026, 12, day), zone, [0, 1, 2, 3, 4, 5], ids[day * 5 % len(ids)], turn, runtime, pool)
+        assert [len(p) for p in plans] == [6, 6, 6, 6, 6, 6], (day, [len(p) for p in plans])
+        for rank, plan in enumerate(plans):
+            gap = 45 if rank < 3 else 60
+            for (f1, s1, e1), (_, s2, _) in zip(plan, plan[1:]):
+                assert e1 == s1 + timedelta(minutes=runtime[f1] + gap) and s2 >= e1
+            film, starts, _ = plan[-1]
+            assert starts + timedelta(minutes=runtime[film]) <= plan[0][1] + timedelta(hours=16)  # ends by 1:00 am
+        assert len({f for p in plans for f, _, _ in p}) >= 14  # variety: most of the 17 films play that day

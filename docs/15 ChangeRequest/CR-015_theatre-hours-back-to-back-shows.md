@@ -18,7 +18,7 @@
 - A film is scheduled only if it **ends by 1:00 am**. `[JUDGMENT CALL]` "open until 1:00 am" read as the last film finishing by then; one constant (`DAY_LENGTH`) changes it.
 - **One rotation for the whole cinema**: whichever hall is free first takes the next film in turn (skipping a film not released by that day, CR-008 T10), so every film plays each day. The first build rotated per hall and showed only 10 of 17 films on 1 Dec (Redwood Covenant 6 times); rebuilt the same day. Each hall keeps its price and alternates its formats.
 - `ends_at` = the film's end + the changeover, so no two shows in a hall overlap (tested).
-- If the film in turn would end after 1:00 am, the next ones in turn are tried; a hall's day ends only when no film fits. With an hour's changeover a hall often ends around 22:30-23:30: the shortest film is 92 minutes, so nothing more can finish by 1:00 am.
+- **The most shows every hall can fit** (owner, same day: "schedule shows on all screens continuously ... maximize the profit"): each hall's target is the most shows that fit with the day's shortest films (`most_shows`: 6 in every hall with the current 17 films; 7 never fit). A film in turn is taken only if the hall can still reach its target after it; otherwise the next in turn is tried. The first build gave Screens 4-6 five shows (126-162 idle minutes a day); now 36 shows a day instead of 33.
 
 ## Pieces
 
