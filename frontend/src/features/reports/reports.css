@@ -18,8 +18,8 @@
 .rpt-value { font-family: var(--fr-font-mono); font-size: var(--fr-text-2xl); font-weight: var(--fr-weight-black);
   color: var(--fr-ink-strong); font-variant-numeric: tabular-nums; }
 .rpt-loading { display: block; height: var(--fr-text-2xl); background: var(--fr-surface-inset); border-radius: var(--fr-radius-md); }
-.rpt-bar { height: 8px; background: var(--fr-surface-inset); border-radius: var(--fr-radius-pill); overflow: hidden; }
-.rpt-bar-fill { height: 100%; background: var(--fr-countdown-fill); }
+.rpt-bar { display: block; margin-top: var(--fr-space-2); height: 8px; background: var(--fr-surface-inset); border-radius: var(--fr-radius-pill); overflow: hidden; }
+.rpt-bar-fill { display: block; height: 100%; background: var(--fr-countdown-fill); }
 .rpt-state, .rpt-figures > .rpt-state { grid-column: 1 / -1; }
 /* CR-008 T16 (no horizontal scroll anywhere): the tables fit; on a narrow screen each row becomes a card of
    label / value lines (the label from data-label), and the column headings - the sort buttons - wrap as a row of chips. */

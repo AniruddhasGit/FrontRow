@@ -1,7 +1,7 @@
 // SCR-RPT-01 - the dashboard (/dashboard). Read only: no control here writes anything or produces a file (P-RPT-09/10).
 // The four figures come from EP-RPT-01 alone and render together or not at all (P-RPT-07); hall names come from
 // EP-RPT-03 alone. `seed` is the screen's first state, so the render harness can show any state an effect would set.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "../../../router";
 import { browserGet, errorText, getJson, type Get } from "../api";
 import { formatPaise, paiseWords, pctText, pctWords, whenText } from "../format";
@@ -118,11 +118,12 @@ export function DashboardScreen({ seed, get = browserGet }: { seed?: Partial<Das
 
 function Figures({ dash }: { dash: Dashboard | null }) {
   const empty = dash?.scope_empty === true;
-  const cell = (label: string, value: string | null, spoken: string) => (
+  const cell = (label: string, value: string | null, spoken: string, under: ReactNode = null) => (
     <p className="rpt-figure">
       <span className="rpt-label" aria-hidden="true">{label}</span>
       {value === null ? <span className="rpt-loading" aria-hidden="true" /> : <span className="rpt-value" aria-hidden="true">{value}</span>}
       {value === null ? null : <span className="rpt-sr">{spoken}</span>}
+      {under}
     </p>
   );
   const dash0 = dash && !empty ? dash : null;
@@ -137,10 +138,11 @@ function Figures({ dash }: { dash: Dashboard | null }) {
   return (
     <div className="rpt-figures">
       {cell("TAKINGS", takings, dash0 ? `Takings, ${paiseWords(dash0.takings_paise)}` : "Takings, —")}
-      {cell("OCCUPANCY", occupancy, dash0 && dash0.occupancy_pct !== null ? `Occupancy, ${pctWords(dash0.occupancy_pct)}` : "Occupancy, —")}
-      {dash0 && dash0.occupancy_pct !== null ? (
-        <div className="rpt-bar" aria-hidden="true"><div className="rpt-bar-fill" style={{ width: `${dash0.occupancy_pct}%` }} /></div>
-      ) : null}
+      {/* the bar sits under its own figure (it had a grid cell of its own and floated, owner walk 2026-11-30) */}
+      {cell("OCCUPANCY", occupancy, dash0 && dash0.occupancy_pct !== null ? `Occupancy, ${pctWords(dash0.occupancy_pct)}` : "Occupancy, —",
+            dash0 && dash0.occupancy_pct !== null ? (
+              <span className="rpt-bar" aria-hidden="true"><span className="rpt-bar-fill" style={{ width: `${dash0.occupancy_pct}%` }} /></span>
+            ) : null)}
       {cell("SEATS SOLD", sold, `Seats sold, ${sold}`)}
       {cell("SHOWS", shows, `Shows, ${shows}`)}
       {line ? <p className="rpt-state">{line}</p> : null}

@@ -181,4 +181,4 @@ async def poster(request: Request, movie_id: int = MovieId, conn=Depends(db)):
     key = (await films.poster_row(conn, movie_id))["poster_object_key"]
     if key is None:
         raise ApiError(404, "NOT_FOUND")
-    return RedirectResponse(posters.store(request.app.state).presign(key), status_code=302)
+    return RedirectResponse(posters.location(request.app.state, key), status_code=302)

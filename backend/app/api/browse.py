@@ -178,9 +178,7 @@ async def get_poster(request: Request, movie_id: Id) -> Response:
     if key is None:  # no such film, or a film with no poster: the same answer
         raise ApiError(404, "NOT_FOUND")
     settings = request.app.state.settings
-    # CR-006: the demo films' posters ship with the website (/art/films/...); the redirect stays the same shape.
-    target = key if key.startswith("/art/") else posters.store(request.app.state).presign(key)
-    return RedirectResponse(target, status_code=302,
+    return RedirectResponse(posters.location(request.app.state, key), status_code=302,
                             headers={"Cache-Control": f"max-age={settings.POSTER_REDIRECT_CACHE_SECONDS}"})
 
 
