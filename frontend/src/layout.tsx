@@ -5,6 +5,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Search } from "./features/discover/Search";
 import "./layout.css";
+import { Logo } from "./Logo";
 import { goBack, Link, usePathname } from "./router";
 
 export function Layout({ children, nav, account }: { children: ReactNode; nav?: ReactNode; account?: ReactNode }) {
@@ -32,6 +33,7 @@ export function Layout({ children, nav, account }: { children: ReactNode; nav?: 
             </button>
           )}
           <Link to="/" className="fr-brand">
+            <Logo />
             FrontRow
           </Link>
           {/* CR-008 T9: search films by title or genre, on every page */}

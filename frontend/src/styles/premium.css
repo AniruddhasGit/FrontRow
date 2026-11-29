@@ -71,14 +71,17 @@ h2 {
   gap: var(--fr-space-3);
   font-size: var(--fr-text-lg);
 }
-/* The brand is house-light: one brass lamp. */
-.fr-brand::before {
-  content: "";
-  width: 10px;
-  height: 10px;
-  border-radius: var(--fr-radius-pill);
-  background: var(--fr-surface-accent);
-  box-shadow: 0 0 14px var(--fr-surface-accent);
+/* The mark (src/Logo.tsx): the screen's light (cyan) falling on the seats (brass), sized to the wordmark */
+.fr-logo {
+  height: 1.45em;
+  width: auto;
+  flex: none;
+}
+.fr-logo-screen {
+  fill: var(--fr-screen-ink);
+}
+.fr-logo-seats {
+  fill: var(--fr-surface-accent);
 }
 .fr-nav a {
   color: var(--fr-ink-muted);

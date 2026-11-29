@@ -58,6 +58,9 @@
 }
 .fr-wake-brand {
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fr-space-2);
   font-family: var(--fr-font-mono);
   font-size: var(--fr-text-xs);
   letter-spacing: var(--fr-track-ref);
