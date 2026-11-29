@@ -9,6 +9,7 @@ import type { BakedMeta, Mode } from "../hall3d/hall";
 import type { Seat } from "../seatmap/model";
 import { GIVE_UP_MS, SHOW_AFTER_MS, WAKE_HALL, bakedSeatMap, paintScreen, retryDelay, screenLines, type Ink } from "./wakeup";
 import "./wake.css";
+import { Logo } from "../../Logo";
 
 const HallScene = lazy(() => import("../hall3d/HallScene"));
 const PROBE = "/api/auth/me";
@@ -165,7 +166,7 @@ function WakeScreen({ t0, leaving, onSkip }: { t0: number; leaving: boolean; onS
         </div>
       </div>
       <header className="fr-wake-head">
-        <p className="fr-wake-brand">FrontRow</p>
+        <p className="fr-wake-brand"><Logo />FrontRow</p>
         <h1 className="fr-wake-title" role="status">{title} <span className="fr-mono" aria-hidden="true">{clock}</span></h1>
       </header>
       <footer className="fr-wake-bar">
