@@ -38,6 +38,11 @@ def make_engine(settings: Settings) -> AsyncEngine:
         hide_parameters=True,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_POOL_MAX_OVERFLOW,
+        # Test each pooled connection before handing it out. Without it, a connection the server closed while idle
+        # (Neon suspends after 5 idle minutes; RDS/a NAT drop idle sockets) fails the next request at once: on
+        # 2026-11-29 the first /api/movies after 13 idle minutes was a 7 ms 503 and the landing said "could not be
+        # loaded". A dead one is replaced by a fresh connection; the cost is one round trip per checkout.
+        pool_pre_ping=True,
         # Without a connect timeout an unreachable database hangs the request instead of failing.
         # psycopg takes whole seconds.
         connect_args={

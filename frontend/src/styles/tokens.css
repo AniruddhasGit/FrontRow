@@ -143,6 +143,7 @@
   --fr-motion-base: 200ms;
   --fr-motion-change: 900ms;
   --fr-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --fr-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); /* something already on screen moves (the hero's glide) */
 
   /* ---------------------------------------------------------------------
      PALETTE — light. "House lights up": a warm bone stub, ink on paper.
