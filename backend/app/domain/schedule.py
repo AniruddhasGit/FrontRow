@@ -3,9 +3,9 @@ the public listing calls top_up(), at most once an hour per Redis key, and only 
 (the Render demo copy; the AWS copy leaves it 0 and nothing here ever runs).
 
 When the last showtime starts less than (horizon - 7) days from now, the days after it are filled up to the horizon,
-each hall's day as one chain from 9:00 am to 1:00 am with its changeover between films (CR-015, day_plan below). Each
-hall keeps its price and formats, and its films go on in id order from its latest show, skipping a film not released by
-that day (CR-008 T10: a film coming soon gets no show before its release date). Each film's display_until is pushed
+each hall's day as one chain from 9:00 am to 1:00 am with its changeover between films (CR-015, day_plans below). Each
+hall keeps its price and formats; the films are dealt to whichever hall is free first, in id order, skipping a film not
+released by that day (CR-008 T10: a film coming soon gets no show before its release date). Each film's display_until is pushed
 to cover its new showtimes (the listing's visibility window). Seat sets are written by the admin path's own
 write_seat_set. One Postgres advisory lock makes concurrent visitors a single top-up.
 
@@ -74,22 +74,33 @@ def changeover(rank: int) -> timedelta:
     return timedelta(minutes=45 if rank < 3 else 60)
 
 
-def day_plan(day: date, zone: ZoneInfo, rank: int, after: int, next_film: Callable[[int, datetime], int],
-             runtime: dict[int, int]) -> list[tuple[int, datetime, datetime]]:
-    """One hall's shows for one local day: (film, starts, ends), ends = the film's end plus the changeover, so the next
-    show starts at it or just after. Films follow next_film(previous, starts). ponytail: a film too long for what is
-    left of the day ends it even when a shorter one would fit; try the shortest released film there if that matters."""
-    starts = datetime.combine(day, OPEN, zone)
-    close = starts + DAY_LENGTH
-    shows, film = [], after
-    while True:
-        film = next_film(film, starts)
-        film_ends = starts + timedelta(minutes=runtime[film])
-        if film_ends > close:
-            return shows
-        ends = film_ends + changeover(rank)
-        shows.append((film, starts, ends))
-        starts = ends + timedelta(minutes=-ends.astimezone(zone).minute % STEP_MINUTES)
+def day_plans(day: date, zone: ZoneInfo, ranks: list[int], after: int, next_film: Callable[[int, datetime], int],
+              runtime: dict[int, int], films: int) -> tuple[list[list[tuple[int, datetime, datetime]]], int]:
+    """Every hall's shows for one local day, dealt from ONE rotation: whichever hall is free first takes the next film
+    in turn, so the day's shows spread over all the films instead of each hall walking the same few. A show is
+    (film, starts, ends), ends = the film's end plus the hall's changeover; the hall's next show starts there, rounded up
+    to 5 minutes. When the film in turn would end after 1:00 am, the next ones in turn are tried (a shorter one may
+    fit); when none fits, that hall's day is over. Returns the shows per hall (in `ranks` order) and the last film dealt."""
+    first = datetime.combine(day, OPEN, zone)
+    close = first + DAY_LENGTH
+    free = [first] * len(ranks)
+    shows: list[list[tuple[int, datetime, datetime]]] = [[] for _ in ranks]
+    open_halls = set(range(len(ranks)))
+    while open_halls:
+        i = min(open_halls, key=lambda k: (free[k], k))
+        starts, film = free[i], after
+        for _ in range(films):
+            film = next_film(film, starts)
+            if starts + timedelta(minutes=runtime[film]) <= close:
+                break
+        else:
+            open_halls.discard(i)
+            continue
+        after = film
+        ends = starts + timedelta(minutes=runtime[film]) + changeover(ranks[i])
+        shows[i].append((film, starts, ends))
+        free[i] = ends + timedelta(minutes=-ends.astimezone(zone).minute % STEP_MINUTES)
+    return shows, after
 
 
 async def top_up(conn: AsyncConnection, now: datetime, horizon_days: int) -> int:
@@ -114,8 +125,8 @@ async def top_up(conn: AsyncConnection, now: datetime, horizon_days: int) -> int
                     return film
             return after
         runtime = dict((await conn.execute(select(movie.c.id, movie.c.runtime_minutes))).all())
-        # Each active hall goes on from its own latest show: its film (the rotation continues from there), its price,
-        # and its formats in turn. A hall that has never had a show has no price to copy and is left alone.
+        # Each active hall keeps its price and its formats in turn; the films go on, for all halls together, after the
+        # latest show's film. A hall that has never had a show has no price to copy and is left alone.
         halls = []
         active = (await conn.execute(select(screen.c.id).where(screen.c.is_active).order_by(screen.c.id))).scalars().all()
         for rank, hall in enumerate(active):
@@ -125,14 +136,14 @@ async def top_up(conn: AsyncConnection, now: datetime, horizon_days: int) -> int
             if latest is not None:
                 formats = sorted((await conn.execute(select(showtime.c.format_id).where(showtime.c.screen_id == hall)
                                                      .distinct())).scalars())
-                halls.append({"rank": rank, "id": hall, "film": latest.movie_id, "price": latest.base_price_paise,
-                              "formats": formats})
+                halls.append({"rank": rank, "id": hall, "price": latest.base_price_paise, "formats": formats})
+        after = await conn.scalar(select(showtime.c.movie_id).order_by(showtime.c.starts_at.desc(), showtime.c.id.desc()).limit(1))
         added, reach = 0, {}
         # After a long quiet spell the schedule may have ended long ago: start today, never in the gap.
         day = max(last.astimezone(zone).date() + timedelta(days=1), now.astimezone(zone).date())
         while day <= horizon.astimezone(zone).date():
-            for h in halls:
-                plan = day_plan(day, zone, h["rank"], h["film"], next_film, runtime)
+            plans, after = day_plans(day, zone, [h["rank"] for h in halls], after, next_film, runtime, len(films))
+            for h, plan in zip(halls, plans):
                 for n, (film, starts, ends) in enumerate(plan):
                     if starts <= now:
                         continue
@@ -144,8 +155,6 @@ async def top_up(conn: AsyncConnection, now: datetime, horizon_days: int) -> int
                     await conn.execute(update(showtime).where(showtime.c.id == new_id).values(seat_count_at_creation=written))
                     reach[film] = max(reach.get(film, starts), starts)
                     added += 1
-                if plan:
-                    h["film"] = plan[-1][0]
             day += timedelta(days=1)
         for film, until in reach.items():  # the film stays visible through its last new showtime's day
             await conn.execute(update(movie).where(movie.c.id == film, movie.c.display_until < until + timedelta(days=1))

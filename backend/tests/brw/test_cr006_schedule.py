@@ -69,9 +69,9 @@ async def test_each_day_runs_from_9_am_back_to_back_and_the_last_film_ends_by_1_
 def test_an_hour_changeover_in_the_other_halls_and_starts_rounded_up_to_5_minutes():
     from datetime import date
     from zoneinfo import ZoneInfo
-    from app.domain.schedule import day_plan
+    from app.domain.schedule import day_plans
     zone = ZoneInfo("Asia/Kolkata")
-    plan = day_plan(date(2026, 8, 22), zone, 3, 0, lambda after, starts: 1, {1: 98})  # the fourth hall; a 98-minute film
+    (plan,), _ = day_plans(date(2026, 8, 22), zone, [3], 0, lambda after, starts: 1, {1: 98}, 1)  # the fourth hall
     starts = [s.astimezone(zone).strftime("%H:%M") for _, s, _ in plan]
     assert starts[:3] == ["09:00", "11:40", "14:20"]  # 10:38 + 60 = 11:38, listed at 11:40
     assert plan[0][2].astimezone(zone).strftime("%H:%M") == "11:38"  # ends = the film's end + the hour
@@ -131,3 +131,28 @@ def test_the_function_refuses_a_cutoff_nearer_than_30_days(world):
     import psycopg
     with pytest.raises(psycopg.errors.RaiseException):
         one(world["db"], "SELECT demo_delete_history(now() - interval '29 days')")
+
+
+def test_the_halls_share_one_rotation_and_a_shorter_film_fills_the_last_gap():
+    """CR-015: two halls deal from one turn of four films, so both halls' first shows are different films and every
+    film plays; late in the day a film that would end after 1:00 am is passed over for a shorter one that fits."""
+    from datetime import date
+    from zoneinfo import ZoneInfo
+    from app.domain.schedule import day_plans
+    zone = ZoneInfo("Asia/Kolkata")
+    order = [1, 2, 3, 4]
+    turn = lambda after, starts: order[(order.index(after) + 1) % 4] if after in order else 1  # noqa: E731
+    plans, last = day_plans(date(2026, 8, 22), zone, [0, 4], 4, turn, {1: 150, 2: 150, 3: 150, 4: 90}, 4)
+    assert [p[0][0] for p in plans] == [1, 2]  # hall 1 takes film 1 at 9:00, hall 2 film 2
+    assert {f for p in plans for f, _, _ in p} == {1, 2, 3, 4}
+    for plan in plans:
+        for (_, s1, e1), (_, s2, _) in zip(plan, plan[1:]):
+            assert s2 >= e1  # never two shows at once in a hall
+        film, starts, _ = plan[-1]
+        close = starts.astimezone(zone).replace(hour=1, minute=0) + (timedelta(days=1) if starts.astimezone(zone).hour >= 9 else timedelta(0))
+        assert starts + timedelta(minutes={1: 150, 2: 150, 3: 150, 4: 90}[film]) <= close
+    for plan in plans:  # no hall stops while even the shortest film (90 minutes) could still finish by 1:00 am
+        _, starts, ends = plan[-1]
+        nxt = ends + timedelta(minutes=-ends.astimezone(zone).minute % 5)
+        assert nxt + timedelta(minutes=90) > starts.astimezone(zone).replace(hour=9, minute=0) + timedelta(hours=16)
+    assert last in order
