@@ -16,15 +16,15 @@
 - Every hall's day starts with a show at **9:00 am**.
 - The next show starts when the film ends plus the hall's **changeover**: **45 minutes in Screens 1-3**, **60 minutes in Screens 4-6** (the first three active halls by id, and the rest). Start times are rounded up to the next 5 minutes, as cinemas list them.
 - A film is scheduled only if it **ends by 1:00 am**. `[JUDGMENT CALL]` "open until 1:00 am" read as the last film finishing by then; one constant (`DAY_LENGTH`) changes it.
-- Films keep rotating in id order per hall, skipping a film not released by that day (CR-008 T10). Each hall keeps its price and alternates its formats.
+- **One rotation for the whole cinema**: whichever hall is free first takes the next film in turn (skipping a film not released by that day, CR-008 T10), so every film plays each day. The first build rotated per hall and showed only 10 of 17 films on 1 Dec (Redwood Covenant 6 times); rebuilt the same day. Each hall keeps its price and alternates its formats.
 - `ends_at` = the film's end + the changeover, so no two shows in a hall overlap (tested).
-- ponytail: if the next film in turn is too long for what is left of the day, the day ends there, even if a shorter film would fit.
+- If the film in turn would end after 1:00 am, the next ones in turn are tried; a hall's day ends only when no film fits. With an hour's changeover a hall often ends around 22:30-23:30: the shortest film is 92 minutes, so nothing more can finish by 1:00 am.
 
 ## Pieces
 
 | Piece | Change |
 |---|---|
-| `backend/app/domain/schedule.py` | `day_plan()` builds one hall's day; `top_up()` fills every day after the last show up to the horizon with it (a lapsed schedule restarts today, after now). |
+| `backend/app/domain/schedule.py` | `day_plans()` deals one day across all halls; `top_up()` fills every day after the last show up to the horizon with it (a lapsed schedule restarts today, after now). |
 | `scripts/demo_hours.py` | One-off owner-run rebuild: removes every show from tomorrow on with the demo crowd's bookings of it, then calls `top_up`. Refuses if any of those bookings is not the crowd's. Re-run after adding films. |
 | `scripts/demo_films.py` | No longer re-deals future shows (swapping films into a back-to-back day would overlap the next show); it says to run `demo_hours.py`. |
 | `tests/brw/test_cr006_schedule.py` | The weekly-copy tests are replaced by the CR-015 rule: a whole day's times and films, no overlap, nothing past 1:00 am, an hour's changeover with 5-minute rounding, a lapsed schedule restarting today. |

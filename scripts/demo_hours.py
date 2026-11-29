@@ -50,6 +50,7 @@ async def main(apply: bool) -> None:
         print(f"from {cut.isoformat()}: {shows} showtimes, {every} bookings ({crowd} the demo crowd's), {trail} with a trail")
         if every != crowd or trail:
             sys.exit("refusing: a show from tomorrow on has a booking that is not the demo crowd's")
+        await conn.rollback()  # the reads above autobegan a transaction; the change gets its own
         if not apply:
             print("dry run: nothing changed (--apply to rebuild)")
             return
